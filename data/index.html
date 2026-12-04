@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ESP32 MQTTUI Config</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --border:#334155; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --bad:#ef4444; --warn:#f59e0b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); font-size:14px; }
+  header { background:#0b1120; border-bottom:1px solid var(--border); padding:10px 16px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; position:sticky; top:0; z-index:10; }
+  .brand { font-weight:700; font-size:16px; color:var(--accent); }
+  .pills { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .pill { font-size:12px; padding:3px 8px; border-radius:999px; background:var(--card); border:1px solid var(--border); }
+  .pill.ok { border-color:var(--ok); color:var(--ok); }
+  .pill.bad { border-color:var(--bad); color:var(--bad); }
+  nav { display:flex; gap:6px; padding:10px 16px; background:#111827; border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  nav button { background:var(--card); color:var(--text); border:1px solid var(--border); padding:6px 12px; border-radius:6px; cursor:pointer; font-weight:600; }
+  nav button.active { background:var(--accent); color:#0f172a; border-color:var(--accent); }
+  main { max-width:1100px; margin:0 auto; padding:16px; }
+  .toolbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:14px; }
+  button.btn { background:#334155; color:var(--text); border:1px solid #475569; padding:6px 12px; border-radius:6px; cursor:pointer; font-size:13px; }
+  button.btn:hover { background:#475569; }
+  button.primary { background:var(--accent); color:#0f172a; border-color:var(--accent); font-weight:700; }
+  button.primary:hover { filter:brightness(1.1); }
+  button.danger { background:#7f1d1d; border-color:#991b1b; color:#fecaca; }
+  button.sm { padding:3px 8px; font-size:12px; }
+  input, select, textarea { background:#0f172a; color:var(--text); border:1px solid var(--border); border-radius:5px; padding:5px 8px; font-size:13px; }
+  textarea { width:100%; font-family:ui-monospace,monospace; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:12px; }
+  .card-head { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; margin-bottom:10px; }
+  .card-head input.topic { flex:1; min-width:220px; font-family:ui-monospace,monospace; font-weight:600; color:var(--accent); }
+  table { width:100%; border-collapse:collapse; margin-top:6px; }
+  th, td { text-align:left; padding:4px 6px; border-bottom:1px solid #263244; font-size:12px; }
+  th { color:var(--muted); font-weight:600; }
+  td input, td select { width:100%; }
+  .live-val { font-family:ui-monospace,monospace; color:var(--ok); }
+  .hidden { display:none; }
+  .muted { color:var(--muted); font-size:12px; }
+  .toast { position:fixed; bottom:16px; right:16px; background:#0b1120; border:1px solid var(--accent); padding:10px 14px; border-radius:8px; display:none; z-index:20; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ESP32 MQTTUI</div>
+  <div class="pills" id="statusPills">
+    <span class="pill">Loading...</span>
+  </div>
+  <div class="pills">
+    <label class="muted"><input type="checkbox" id="flipChk" onchange="toggleFlip(this.checked)"> Flip 180&deg;</label>
+    <label class="muted">Backlight: <input type="range" id="backlightRange" min="0" max="100" value="100" style="width:90px;vertical-align:middle" oninput="onBacklightInput(this.value)"> <span id="backlightPct">100%</span></label>
+    <label class="muted">Auto-cycle (s): <input type="number" id="autoCycleSec" min="0" max="3600" style="width:60px"></label>
+    <button class="btn primary" onclick="saveConfig()">Save &amp; Apply</button>
+    <button class="btn danger" onclick="rebootDevice()">Reboot</button>
+  </div>
+</header>
+
+<nav>
+  <button class="active" onclick="showTab('tiles', this)">Tiles</button>
+  <button onclick="showTab('brokers', this)">Brokers</button>
+  <button onclick="showTab('thresholds', this)">Thresholds</button>
+  <button onclick="showTab('raw', this)">JSON / OTA</button>
+</nav>
+
+<main>
+  <section id="tab-tiles">
+    <div class="toolbar">
+      <button class="btn primary" onclick="addTile()">+ Add Tile</button>
+      <span class="muted">Edit each tile's topic and fields individually. Use <code>+</code> or <code>=</code> in topics for wildcards.</span>
+    </div>
+    <div id="tilesContainer"></div>
+  </section>
+
+  <section id="tab-brokers" class="hidden">
+    <div class="toolbar">
+      <button class="btn primary" onclick="addBroker()">+ Add Broker</button>
+    </div>
+    <div id="brokersContainer"></div>
+  </section>
+
+  <section id="tab-thresholds" class="hidden">
+    <div class="toolbar">
+      <input type="text" id="newThreshName" placeholder="Threshold name (e.g. V)">
+      <button class="btn primary" onclick="addThreshold()">+ Add Threshold</button>
+    </div>
+    <div id="thresholdsContainer"></div>
+  </section>
+
+  <section id="tab-raw" class="hidden">
+    <div class="card">
+      <div class="card-head">
+        <strong>Raw config.json</strong>
+        <div>
+          <button class="btn sm" onclick="downloadConfig()">Download</button>
+          <button class="btn sm primary" onclick="applyRawJson()">Load from Editor &amp; Save</button>
+        </div>
+      </div>
+      <textarea id="rawJson" rows="18"></textarea>
+    </div>
+    <div class="card">
+      <strong>Firmware / LittleFS OTA Update</strong>
+      <p class="muted">Upload compiled <code>firmware.bin</code> or <code>littlefs.bin</code> via the built-in OTA updater.</p>
+      <a href="/update" target="_blank"><button class="btn">Open /update OTA Page</button></a>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let cfg = { autoCycleSec: 0, brokers: [], tiles: [], thresholds: {} };
+let liveState = null;
+
+function toast(msg, isErr=false) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.borderColor = isErr ? 'var(--bad)' : 'var(--ok)';
+  el.style.display = 'block';
+  setTimeout(() => el.style.display = 'none', 2800);
+}
+
+function showTab(name, btn) {
+  document.querySelectorAll('main section').forEach(s => s.classList.add('hidden'));
+  document.getElementById('tab-' + name).classList.remove('hidden');
+  document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  if (name === 'raw') document.getElementById('rawJson').value = JSON.stringify(cfg, null, 2);
+}
+
+function parseFieldSpec(spec) {
+  const parts = spec.split(':');
+  return { path: parts[0] || '', fmt: parts[1] || '', thresh: parts[2] || '' };
+}
+function buildFieldSpec(f) {
+  if (!f.fmt && !f.thresh) return f.path;
+  if (!f.thresh) return `${f.path}:${f.fmt}`;
+  return `${f.path}:${f.fmt}:${f.thresh}`;
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+}
+
+function renderTiles() {
+  const c = document.getElementById('tilesContainer');
+  const thNames = Object.keys(cfg.thresholds || {});
+  c.innerHTML = cfg.tiles.map((t, ti) => {
+    const liveT = liveState?.tiles?.[ti];
+    const isActive = liveState && liveState.activeTile === ti;
+    const isWild = t.topic.includes('+') || t.topic.includes('=');
+    const rowsHtml = (t.fields || []).map((spec, fi) => {
+      const f = parseFieldSpec(spec);
+      const liveVal = !isWild ? (liveT?.rows?.[fi]?.val ?? '') : (fi === 0 ? `${(liveT?.rows || []).length} matched` : '');
+      const opts = ['<option value="">(none)</option>'].concat(
+        thNames.map(n => `<option value="${esc(n)}" ${f.thresh===n?'selected':''}>${esc(n)}</option>`)
+      ).join('');
+      return `<tr>
+        <td><input value="${esc(f.path)}" onchange="updateField(${ti},${fi},'path',this.value)" placeholder="e.g. pack.voltage"></td>
+        <td><input value="${esc(f.fmt)}" onchange="updateField(${ti},${fi},'fmt',this.value)" placeholder="e.g. V or %.2f V or -A"></td>
+        <td><select onchange="updateField(${ti},${fi},'thresh',this.value)">${opts}</select></td>
+        <td class="live-val">${esc(liveVal)}</td>
+        <td><button class="btn sm danger" onclick="delField(${ti},${fi})">x</button></td>
+      </tr>`;
+    }).join('');
+
+    const wildHtml = (isWild && liveT?.rows?.length) ? `
+      <div style="margin-top:8px;padding:8px;background:#0f172a;border:1px solid #263244;border-radius:6px;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:4px 12px;">
+        ${liveT.rows.map(r => `<div style="display:flex;justify-content:space-between;gap:8px;"><span class="muted">${esc(r.label)}</span><span class="live-val">${esc(r.val)}</span></div>`).join('')}
+      </div>` : '';
+
+    return `<div class="card" style="${isActive ? 'border-color:var(--accent);' : ''}">
+      <div class="card-head">
+        <span class="pill">#${ti+1}</span>
+        <input class="topic" value="${esc(t.topic)}" onchange="cfg.tiles[${ti}].topic=this.value" placeholder="MQTT topic">
+        <button class="btn sm" onclick="showOnDisplay(${ti})">Show on Display</button>
+        <button class="btn sm" onclick="moveTile(${ti},-1)">&uarr;</button>
+        <button class="btn sm" onclick="moveTile(${ti},1)">&darr;</button>
+        <button class="btn sm danger" onclick="delTile(${ti})">Delete</button>
+      </div>
+      <table>
+        <thead><tr><th>JSON Field Path</th><th>Format / Unit</th><th>Threshold</th><th>Live</th><th></th></tr></thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+      ${wildHtml}
+      <div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;">
+        <button class="btn sm" onclick="addField(${ti})">+ Add Field</button>
+        <span class="muted">${liveT && liveT.ageSec >= 0 ? 'Updated ' + liveT.ageSec + 's ago' : 'No data yet'}</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function updateField(ti, fi, key, val) {
+  const f = parseFieldSpec(cfg.tiles[ti].fields[fi]);
+  f[key] = val;
+  cfg.tiles[ti].fields[fi] = buildFieldSpec(f);
+}
+function addField(ti) { cfg.tiles[ti].fields.push('value:'); renderTiles(); }
+function delField(ti, fi) { cfg.tiles[ti].fields.splice(fi, 1); renderTiles(); }
+function addTile() { cfg.tiles.push({ col:0, topic:'sensor/topic', center:0, fields:['value:'] }); renderTiles(); }
+function delTile(ti) { cfg.tiles.splice(ti, 1); renderTiles(); }
+function moveTile(ti, dir) {
+  const ni = ti + dir;
+  if (ni < 0 || ni >= cfg.tiles.length) return;
+  [cfg.tiles[ti], cfg.tiles[ni]] = [cfg.tiles[ni], cfg.tiles[ti]];
+  renderTiles();
+}
+
+function getEndpoints(b) {
+  if (Array.isArray(b.endpoints) && b.endpoints.length) return b.endpoints;
+  if (b.host) return [{ host: b.host, port: b.port || 1883, tls: !!b.tls }];
+  return [{ host: '', port: 1883, tls: false }];
+}
+
+function renderBrokers() {
+  const c = document.getElementById('brokersContainer');
+  c.innerHTML = cfg.brokers.map((b, bi) => {
+    const eps = getEndpoints(b);
+    b.endpoints = eps;
+    const epRows = eps.map((ep, ei) => `<tr>
+      <td><input value="${esc(ep.host)}" onchange="cfg.brokers[${bi}].endpoints[${ei}].host=this.value" placeholder="Host / IP"></td>
+      <td><input type="number" value="${ep.port||1883}" onchange="cfg.brokers[${bi}].endpoints[${ei}].port=Number(this.value)" style="width:85px"></td>
+      <td><input type="checkbox" ${ep.tls?'checked':''} onchange="cfg.brokers[${bi}].endpoints[${ei}].tls=this.checked"> TLS-PSK</td>
+      <td><button class="btn sm danger" onclick="cfg.brokers[${bi}].endpoints.splice(${ei},1);renderBrokers()">x</button></td>
+    </tr>`).join('');
+    return `<div class="card">
+      <div class="card-head">
+        <input value="${esc(b.name)}" onchange="cfg.brokers[${bi}].name=this.value" placeholder="Name" style="width:140px">
+        <span class="muted">Failover endpoints (tried in order):</span>
+        <button class="btn sm danger" onclick="cfg.brokers.splice(${bi},1);renderBrokers()">Delete</button>
+      </div>
+      <table><thead><tr><th>Host / IP</th><th>Port</th><th>TLS</th><th></th></tr></thead><tbody>${epRows}</tbody></table>
+      <div style="margin:6px 0 10px 0;"><button class="btn sm" onclick="cfg.brokers[${bi}].endpoints.push({host:'',port:1883,tls:false});renderBrokers()">+ Add Endpoint</button></div>
+      <label class="muted">Subscriptions (one per line):</label>
+      <textarea rows="5" onchange="cfg.brokers[${bi}].subs=this.value.split('\\n').map(s=>s.trim()).filter(Boolean)">${esc((b.subs||[]).join('\n'))}</textarea>
+    </div>`;
+  }).join('');
+}
+function addBroker() { cfg.brokers.push({ name:'broker', endpoints:[{host:'192.168.1.10',port:1883,tls:false}], subs:['#'] }); renderBrokers(); }
+
+function renderThresholds() {
+  const c = document.getElementById('thresholdsContainer');
+  const colors = ['white-fg','red-fg','green-fg','yellow-fg','blue-fg','cyan-fg','magenta-fg'];
+  c.innerHTML = Object.entries(cfg.thresholds || {}).map(([name, steps]) => {
+    const rows = steps.map((st, si) => {
+      const isDef = si === 0;
+      const minVal = isDef ? '(default)' : `<input type="number" step="any" value="${st[0]}" onchange="cfg.thresholds['${esc(name)}'][${si}][0]=Number(this.value)">`;
+      const curCol = (isDef ? st : st.slice(1)).find(x => String(x).endsWith('-fg')) || 'white-fg';
+      const hasBlink = (isDef ? st : st.slice(1)).includes('blink');
+      const trail = (isDef ? st : st.slice(1)).find(x => String(x).startsWith('@')) || '';
+      const colOpts = colors.map(col => `<option value="${col}" ${curCol===col?'selected':''}>${col}</option>`).join('');
+      return `<tr>
+        <td>${minVal}</td>
+        <td><select onchange="setThreshAttr('${esc(name)}',${si},'color',this.value)">${colOpts}</select></td>
+        <td><input type="checkbox" ${hasBlink?'checked':''} onchange="setThreshAttr('${esc(name)}',${si},'blink',this.checked)"></td>
+        <td><input value="${esc(trail)}" onchange="setThreshAttr('${esc(name)}',${si},'trail',this.value)" placeholder="@suffix"></td>
+        <td>${isDef ? '' : `<button class="btn sm danger" onclick="cfg.thresholds['${esc(name)}'].splice(${si},1);renderThresholds()">x</button>`}</td>
+      </tr>`;
+    }).join('');
+    return `<div class="card">
+      <div class="card-head">
+        <strong>${esc(name)}</strong>
+        <div>
+          <button class="btn sm" onclick="cfg.thresholds['${esc(name)}'].push([0,'green-fg']);renderThresholds()">+ Step</button>
+          <button class="btn sm danger" onclick="delete cfg.thresholds['${esc(name)}'];renderThresholds();renderTiles()">Delete</button>
+        </div>
+      </div>
+      <table><thead><tr><th>Min &ge;</th><th>Color</th><th>Blink</th><th>Trailing</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+    </div>`;
+  }).join('');
+}
+
+function setThreshAttr(name, si, kind, val) {
+  const st = cfg.thresholds[name][si];
+  const base = si === 0 ? [] : [st[0]];
+  let col = (si === 0 ? st : st.slice(1)).find(x => String(x).endsWith('-fg')) || 'white-fg';
+  let blink = (si === 0 ? st : st.slice(1)).includes('blink');
+  let trail = (si === 0 ? st : st.slice(1)).find(x => String(x).startsWith('@')) || '';
+  if (kind === 'color') col = val;
+  if (kind === 'blink') blink = val;
+  if (kind === 'trail') trail = val;
+  const out = [...base, col];
+  if (blink) out.push('blink');
+  if (trail) out.push(trail.startsWith('@') ? trail : '@' + trail);
+  cfg.thresholds[name][si] = out;
+}
+
+function addThreshold() {
+  const n = document.getElementById('newThreshName').value.trim();
+  if (!n || cfg.thresholds[n]) return;
+  cfg.thresholds[n] = [['white-fg'], [0, 'green-fg']];
+  document.getElementById('newThreshName').value = '';
+  renderThresholds();
+  renderTiles();
+}
+
+async function showOnDisplay(idx) {
+  await fetch('/api/tile/select?index=' + idx, { method: 'POST' });
+  pollState();
+}
+
+async function toggleFlip(val) {
+  await fetch('/api/flip?value=' + (val ? '1' : '0'), { method: 'POST' });
+}
+
+let blTimer = null;
+function onBacklightInput(val) {
+  val = Number(val);
+  cfg.brightness = val;
+  document.getElementById('backlightPct').textContent = val + '%';
+  clearTimeout(blTimer);
+  blTimer = setTimeout(() => {
+    fetch('/api/brightness?value=' + val, { method: 'POST' });
+  }, 40);
+}
+
+async function rebootDevice() {
+  if (!confirm('Reboot ESP32 now?')) return;
+  try {
+    await fetch('/api/reboot', { method: 'POST' });
+    toast('Rebooting ESP32...');
+  } catch (e) {
+    toast('Reboot requested');
+  }
+}
+
+async function saveConfig() {
+  cfg.autoCycleSec = Number(document.getElementById('autoCycleSec').value) || 0;
+  cfg.brightness = Number(document.getElementById('backlightRange').value);
+  const res = await fetch('/api/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(cfg)
+  });
+  const j = await res.json();
+  if (j.ok) toast('Saved & applied!');
+  else toast('Save failed: ' + (j.error || ''), true);
+}
+
+async function applyRawJson() {
+  try {
+    cfg = JSON.parse(document.getElementById('rawJson').value);
+    document.getElementById('autoCycleSec').value = cfg.autoCycleSec || 0;
+    renderAll();
+    await saveConfig();
+  } catch (e) {
+    toast('Invalid JSON: ' + e.message, true);
+  }
+}
+
+function downloadConfig() {
+  const blob = new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'config.json';
+  a.click();
+}
+
+function renderAll() {
+  document.getElementById('autoCycleSec').value = cfg.autoCycleSec || 0;
+  const br = (cfg.brightness !== undefined) ? cfg.brightness : 100;
+  document.getElementById('backlightRange').value = br;
+  document.getElementById('backlightPct').textContent = br + '%';
+  renderTiles();
+  renderBrokers();
+  renderThresholds();
+}
+
+async function loadAll() {
+  const res = await fetch('/api/config');
+  cfg = await res.json();
+  renderAll();
+  pollState();
+}
+
+async function pollState() {
+  if (document.hidden) return;
+  try {
+    const res = await fetch('/api/state');
+    liveState = await res.json();
+    const pills = [
+      `<span class="pill">IP: ${esc(liveState.ip)} (${liveState.rssi} dBm)</span>`,
+      `<span class="pill">Vbat: ${liveState.vbat !== undefined ? Number(liveState.vbat).toFixed(2) + ' V' : '--'}</span>`,
+      `<span class="pill">Heap: ${Math.round(liveState.heapFree/1024)} KB</span>`,
+      `<span class="pill">Msgs: ${liveState.totalMsgs}</span>`
+    ].concat((liveState.brokers || []).map(b =>
+      `<span class="pill ${b.connected?'ok':'bad'}">${esc(b.name)} (${esc(b.host)}${b.tls?' TLS-PSK':''}): ${b.connected?'OK':'DOWN'}</span>`
+    ));
+    document.getElementById('statusPills').innerHTML = pills.join('');
+    if (liveState.flip !== undefined) {
+      document.getElementById('flipChk').checked = !!liveState.flip;
+    }
+    const brEl = document.getElementById('backlightRange');
+    if (liveState.brightness !== undefined && document.activeElement !== brEl) {
+      brEl.value = liveState.brightness;
+      document.getElementById('backlightPct').textContent = liveState.brightness + '%';
+      cfg.brightness = liveState.brightness;
+    }
+    const tc = document.getElementById('tilesContainer');
+    if (!tc.contains(document.activeElement)) {
+      renderTiles();
+    }
+  } catch (e) {}
+}
+
+loadAll();
+setInterval(pollState, 2500);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) pollState();
+});
+</script>
+</body>
+</html>

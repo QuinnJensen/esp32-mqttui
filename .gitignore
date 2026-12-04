@@ -1,0 +1,16 @@
+.pio/
+.vscode/
+
+# Secrets, certificates, keys, and site-specific runtime config
+data/config.json
+data/psk.json
+data/ca.crt
+data/client.crt
+data/client.key
+*.crt
+*.key
+*.pem
+*.csr
+*.srl
+*.psk
+psk.txt
