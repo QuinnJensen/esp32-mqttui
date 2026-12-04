@@ -1,0 +1,375 @@
+{
+  "autoCycleSec": 0,
+  "brightness": 100,
+  "brokers": [
+    {
+      "name": "main",
+      "endpoints": [
+        {
+          "host": "192.168.1.10",
+          "port": 1883,
+          "tls": false
+        },
+        {
+          "host": "10.0.0.10",
+          "port": 1883,
+          "tls": false
+        },
+        {
+          "host": "10.1.0.10",
+          "port": 1883,
+          "tls": false
+        },
+        {
+          "host": "mqtt.example.com",
+          "port": 8883,
+          "tls": true
+        }
+      ],
+      "subs": [
+        "solar/#",
+        "battery/main",
+        "stat/mcu/cabin/#",
+        "stat/w1/cabin/#",
+        "stat/cabin/+/STATUS8",
+        "tele/cabin/+/SENSOR",
+        "wx/station",
+        "battery/adc16/#",
+        "aux12v/status",
+        "battery/vent_fan"
+      ]
+    }
+  ],
+  "tiles": [
+    {
+      "col": 0,
+      "topic": "solar/vitals/pvN_closed_loop",
+      "center": 0,
+      "fields": [
+        "i_cur:A",
+        "i_src:",
+        "i_targ:A",
+        "v_cur:%.3f V",
+        "v_targ:V",
+        "v_abs_max:V",
+        "v_pv_tot:V",
+        "mode:",
+        "hi_seek:V",
+        "last_fault:",
+        "since_fault:s:fault",
+        "charge_en:"
+      ]
+    },
+    {
+      "col": 1,
+      "topic": "solar/vitals/charge",
+      "center": 0,
+      "fields": [
+        "PCurrent:A:I",
+        "PVOLTs:V:V",
+        "PiVOLTs:V:V",
+        "p_SOC:%:SOC",
+        "p_iSOC:%:SOC",
+        "PV_Targ:V",
+        "PV_hi_c:V:cv",
+        "t_mode:",
+        "i_scc4:A",
+        "i_scc6:A",
+        "i_gen:A",
+        "on_divs:",
+        "on_main:",
+        "day:",
+        "panic:"
+      ]
+    },
+    {
+      "col": 2,
+      "topic": "solar/vitals/pack_a",
+      "center": 0,
+      "fields": [
+        "current:A:I",
+        "voltage:V:V",
+        "SOC:%:SOC",
+        "tmin:C:C"
+      ]
+    },
+    {
+      "col": 0,
+      "topic": "battery/main",
+      "center": 0,
+      "fields": [
+        "current:A:I",
+        "voltage:V",
+        "Vmax:V",
+        "SOC:%:SOC",
+        "Ah_remain:Ah",
+        "main_req:",
+        "main_w:W:W",
+        "T_min:C:C",
+        "FET::FET"
+      ]
+    },
+    {
+      "col": 1,
+      "topic": "wx/station",
+      "center": 0,
+      "fields": [
+        "tempf:F:F",
+        "indoortempf:F:F",
+        "solarradiation:%d W/m2",
+        "rainin:in",
+        "dailyrainin:in",
+        "weeklyrainin:in",
+        "monthlyrainin:in",
+        "yearlyrainin:in"
+      ]
+    },
+    {
+      "col": 2,
+      "topic": "solar/pack_a_stats",
+      "center": 0,
+      "fields": [
+        "pack.current:-A:I",
+        "pack.voltage:V:V",
+        "pack.soc:%:SOC",
+        "pack.cells.high:V:cv",
+        "pack.cells.avg:V:cv",
+        "pack.cells.low:V:cv",
+        "pack.amphours:Ah",
+        "pack.nr_hours:",
+        "pack.temps.min:C:C",
+        "pack.temps.max:C:C",
+        "status.charge_enable:",
+        "fault.no_fault:"
+      ]
+    },
+    {
+      "col": 0,
+      "topic": "stat/cabin/=/+",
+      "center": 0,
+      "fields": [
+        "ENERGY.Power:%3d W:W"
+      ]
+    },
+    {
+      "col": 1,
+      "topic": "stat/w1/cabin/=/sensor/=",
+      "center": 0,
+      "fields": [
+        "tempf:%.2f F:F"
+      ]
+    },
+    {
+      "col": 2,
+      "topic": "aux12v/status",
+      "center": 0,
+      "fields": [
+        "V_batt:V",
+        "i_scc:A",
+        "pv_v:V",
+        "diversion_loads:"
+      ]
+    },
+    {
+      "col": 2,
+      "topic": "battery/vent_fan",
+      "center": 0,
+      "fields": [
+        "fan:",
+        "target:F",
+        "inh_flag:",
+        "inh_sched:"
+      ]
+    },
+    {
+      "col": 2,
+      "topic": "stat/mcu/cabin/water_tank/water",
+      "center": 0,
+      "fields": [
+        "water.level",
+        "water.adc"
+      ]
+    }
+  ],
+  "thresholds": {
+    "FET": [
+      [
+        "white-fg"
+      ],
+      [
+        1,
+        "@(C)",
+        "red-fg",
+        "blink"
+      ],
+      [
+        2,
+        "@(D)",
+        "red-fg",
+        "blink"
+      ],
+      [
+        3,
+        "@(C+D)",
+        "green-fg"
+      ]
+    ],
+    "cv": [
+      [
+        "red-fg"
+      ],
+      [
+        3,
+        "yellow-fg"
+      ],
+      [
+        3.6,
+        "green-fg"
+      ],
+      [
+        4,
+        "red-fg",
+        "\u26a0  "
+      ],
+      [
+        4.15,
+        "red-fg",
+        "blink",
+        "\u26a0  "
+      ]
+    ],
+    "V": [
+      [
+        "red-fg"
+      ],
+      [
+        20,
+        "yellow-fg"
+      ],
+      [
+        21,
+        "blue-fg"
+      ],
+      [
+        24.8,
+        "red-fg"
+      ],
+      [
+        25,
+        "red-fg",
+        "blink",
+        "\u26a0  "
+      ]
+    ],
+    "I": [
+      [
+        "red-fg"
+      ],
+      [
+        0,
+        "green-fg"
+      ]
+    ],
+    "fault": [
+      [
+        "green-fg"
+      ],
+      [
+        0,
+        "red-fg",
+        "blink"
+      ],
+      [
+        90,
+        "red-fg",
+        "\u26a0  "
+      ]
+    ],
+    "F": [
+      [
+        "white-fg"
+      ],
+      [
+        "-1e6",
+        "white-fg",
+        "\u26a0  ",
+        "blink"
+      ],
+      [
+        32,
+        "blue-fg"
+      ],
+      [
+        60,
+        "green-fg"
+      ],
+      [
+        75,
+        "red-fg"
+      ],
+      [
+        80,
+        "red-fg",
+        "\u26a0  ",
+        "blink"
+      ]
+    ],
+    "C": [
+      [
+        "white-fg"
+      ],
+      [
+        "-1e6",
+        "white-fg",
+        "blink",
+        "\u26a0  "
+      ],
+      [
+        1,
+        "blue-fg"
+      ],
+      [
+        10,
+        "green-fg"
+      ],
+      [
+        25,
+        "red-fg"
+      ],
+      [
+        35,
+        "red-fg",
+        "blink",
+        "\u26a0  "
+      ]
+    ],
+    "SOC": [
+      [
+        "red-fg"
+      ],
+      [
+        50,
+        "yellow-fg"
+      ],
+      [
+        60,
+        "green-fg"
+      ],
+      [
+        90,
+        "blue-fg",
+        "\u263a  "
+      ]
+    ],
+    "W": [
+      [
+        "green-fg"
+      ],
+      [
+        100,
+        "red-fg",
+        "blink"
+      ]
+    ]
+  }
+}

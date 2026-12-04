@@ -61,7 +61,7 @@ Real-time MQTT monitoring TUI and Web UI for the **LilyGO TTGO T-Display / TENST
 
 ## Configuration & Secrets
 
-`.gitignore` excludes `data/config.json`, `data/psk.json`, keys, and certs so network details and credentials stay out of git.
+`.gitignore` excludes `data/config.json`, `data/psk.json`, keys, and certs so network details and credentials stay out of git. Copy `data/config.example.json` → `data/config.json` and `data/psk.example.json` → `data/psk.json` to get started.
 
 * **`data/config.json`** (converted from `mqttui.yaml` via `scripts/yaml_to_json.py`, or edited in the Web UI):
   ```json
