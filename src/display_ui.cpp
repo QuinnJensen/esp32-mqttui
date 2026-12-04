@@ -21,6 +21,7 @@ void DisplayUI::begin(AppConfig* cfg, MqttEngine* mqtt) {
 
   gPrefs.begin("mqttui", false);
   flip_ = gPrefs.getBool("flip", false);
+  autoCycleOverride_ = gPrefs.getBool("autoCycle", false);
   tft_.init();
   tft_.setRotation(flip_ ? 2 : 0); // 135x240 portrait
   // Must attach LEDC *after* tft_.init() because TFT_eSPI::init() calls pinMode(TFT_BL, OUTPUT)
@@ -106,9 +107,53 @@ void DisplayUI::showOtaProgress(size_t current, size_t total) {
   spr_.pushSprite(0, 0);
 }
 
+void DisplayUI::streamScreenshot(WebServer& server) {
+  const int rowStride = ((SCR_W * 3 + 3) / 4) * 4; // 408 bytes
+  const uint32_t imgSize = (uint32_t)rowStride * SCR_H;
+  const uint32_t fileSize = 54 + imgSize;
+
+  uint8_t hdr[54] = {0};
+  hdr[0] = 'B'; hdr[1] = 'M';
+  memcpy(&hdr[2], &fileSize, 4);
+  uint32_t offset = 54;
+  memcpy(&hdr[10], &offset, 4);
+  uint32_t dibSize = 40;
+  memcpy(&hdr[14], &dibSize, 4);
+  int32_t w = SCR_W;
+  int32_t h = -SCR_H; // top-down
+  memcpy(&hdr[18], &w, 4);
+  memcpy(&hdr[22], &h, 4);
+  uint16_t planes = 1;
+  uint16_t bpp = 24;
+  memcpy(&hdr[26], &planes, 2);
+  memcpy(&hdr[28], &bpp, 2);
+  memcpy(&hdr[34], &imgSize, 4);
+
+  server.setContentLength(fileSize);
+  server.send(200, "image/bmp", "");
+  WiFiClient client = server.client();
+  client.write(hdr, 54);
+
+  uint8_t row[408];
+  memset(row, 0, sizeof(row));
+  for (int y = 0; y < SCR_H; y++) {
+    for (int x = 0; x < SCR_W; x++) {
+      uint16_t c = spr_.readPixel(x, y);
+      row[x * 3 + 0] = (uint8_t)((c & 0x1F) * 255 / 31);
+      row[x * 3 + 1] = (uint8_t)(((c >> 5) & 0x3F) * 255 / 63);
+      row[x * 3 + 2] = (uint8_t)(((c >> 11) & 0x1F) * 255 / 31);
+    }
+    client.write(row, rowStride);
+  }
+}
+
 void DisplayUI::selectTile(int index) {
+  if (index < 0) {
+    statusOverlay_ = true;
+    render();
+    return;
+  }
   if (!cfg_ || cfg_->tiles.empty()) return;
-  if (index < 0) index = 0;
   if (index >= (int)cfg_->tiles.size()) index = (int)cfg_->tiles.size() - 1;
   tileIdx_ = index;
   subPage_ = 0;
@@ -170,6 +215,7 @@ void DisplayUI::handleButtons() {
         }
       } else if (isS1) {
         autoCycleOverride_ = !autoCycleOverride_;
+        gPrefs.putBool("autoCycle", autoCycleOverride_);
         lastCycleMs_ = now;
         render();
       } else {
@@ -285,8 +331,9 @@ void DisplayUI::renderStatusOverlay() {
     spr_.setTextColor(0xBDF7, TFT_BLACK);
     spr_.drawString("Heap:" + String(ESP.getFreeHeap() / 1024) + "K Msgs:" + String(msgs), 4, 168, 2);
   }
+  float v = readSupplyVoltage();
   spr_.setTextColor(TFT_GREEN, TFT_BLACK);
-  spr_.drawString("Vbat: " + String(readSupplyVoltage(), 2) + " V", 4, 184, 2);
+  spr_.drawString((v > 4.30f ? "Vusb: " : "Vbat: ") + String(v, 2) + " V", 4, 184, 2);
 
   // Brightness bar + hint
   spr_.setTextColor(TFT_YELLOW, TFT_BLACK);

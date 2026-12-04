@@ -1,6 +1,7 @@
 #pragma once
 #include <Arduino.h>
 #include <TFT_eSPI.h>
+#include <WebServer.h>
 #include "config_store.h"
 #include "mqtt_engine.h"
 
@@ -9,6 +10,7 @@ public:
   void begin(AppConfig* cfg, MqttEngine* mqtt);
   void showSplash(const String& line1, const String& line2 = "");
   void showOtaProgress(size_t current, size_t total);
+  void streamScreenshot(WebServer& server);
   void loop();
 
   void selectTile(int index);

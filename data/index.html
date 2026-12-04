@@ -378,9 +378,10 @@ async function pollState() {
   try {
     const res = await fetch('/api/state');
     liveState = await res.json();
+    const vLbl = (liveState.vbat !== undefined && Number(liveState.vbat) > 4.30) ? 'Vusb' : 'Vbat';
     const pills = [
       `<span class="pill">IP: ${esc(liveState.ip)} (${liveState.rssi} dBm)</span>`,
-      `<span class="pill">Vbat: ${liveState.vbat !== undefined ? Number(liveState.vbat).toFixed(2) + ' V' : '--'}</span>`,
+      `<span class="pill">${vLbl}: ${liveState.vbat !== undefined ? Number(liveState.vbat).toFixed(2) + ' V' : '--'}</span>`,
       `<span class="pill">Heap: ${Math.round(liveState.heapFree/1024)} KB</span>`,
       `<span class="pill">Msgs: ${liveState.totalMsgs}</span>`
     ].concat((liveState.brokers || []).map(b =>

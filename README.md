@@ -4,6 +4,17 @@ Real-time MQTT monitoring TUI and Web UI for the **LilyGO TTGO T-Display / TENST
 
 ---
 
+## Screenshots
+
+| Status Page | Closed-Loop Power | Trailer Main | Mountain Power | 1-Wire Temps |
+| :---: | :---: | :---: | :---: | :---: |
+| ![Status](docs/screenshots/tft_status.png) | ![pvN](docs/screenshots/tft_pvn.png) | ![Trailer](docs/screenshots/tft_trailer.png) | ![Mountain](docs/screenshots/tft_mountain_power.png) | ![1-Wire](docs/screenshots/tft_w1_temps.png) |
+
+### Web UI
+![Web UI](docs/screenshots/webui.png)
+
+---
+
 ## Features
 
 * **Portrait Tile UI (`135×240`):** Flicker-free `TFT_eSprite` rendering with 12 rows per page, sub-paging for larger tiles, threshold color coding, and blinking alerts.
@@ -16,7 +27,7 @@ Real-time MQTT monitoring TUI and Web UI for the **LilyGO TTGO T-Display / TENST
   * 12-bit `1 kHz` gamma-corrected PWM backlight (`0%`–`100%`) via Web UI slider or physical buttons.
   * 180° screen rotation (`flip`) via Web UI checkbox or physical button.
 * **On-Screen OTA Progress Bar:** Displays percentage, progress bar, and KB transferred during `/update` firmware or LittleFS flashes.
-* **Supply / Battery Voltage (`Vbat`):** Reads `GPIO 34` (16-sample eFuse-calibrated average × 2, with `+0.40 V` USB diode-drop compensation when `rawV > 4.30 V`).
+* **Supply / Battery Voltage (`Vusb` / `Vbat`):** Reads `GPIO 34` (16-sample eFuse-calibrated average × 2, with `+0.40 V` USB diode-drop compensation when `rawV > 4.30 V`, labeled `Vusb` on USB and `Vbat` on battery).
 
 ---
 

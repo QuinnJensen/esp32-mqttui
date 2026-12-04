@@ -78,6 +78,10 @@ void WebConfigServer::begin(AppConfig* cfg, MqttEngine* mqtt, DisplayUI* ui) {
     server_.send(200, "application/json", "{\"ok\":true,\"index\":" + String(ui_->currentTile()) + "}");
   });
 
+  server_.on("/api/screenshot.bmp", HTTP_GET, [this]() {
+    ui_->streamScreenshot(server_);
+  });
+
   server_.on("/api/state", HTTP_GET, [this]() {
     DynamicJsonDocument doc(16384);
     mqtt_->lock();
