@@ -27,7 +27,6 @@
         }
       ],
       "subs": [
-        "solar/#",
         "battery/main",
         "stat/mcu/cabin/#",
         "stat/w1/cabin/#",
@@ -36,7 +35,8 @@
         "wx/station",
         "battery/adc16/#",
         "aux12v/status",
-        "battery/vent_fan"
+        "battery/vent_fan",
+        "solar/#"
       ]
     }
   ],
@@ -167,6 +167,8 @@
         "V_batt:V",
         "i_scc:A",
         "pv_v:V",
+        "state:",
+        "ph_mode:",
         "diversion_loads:"
       ]
     },
