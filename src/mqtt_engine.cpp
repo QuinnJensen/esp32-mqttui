@@ -272,7 +272,10 @@ void MqttEngine::taskLoop() {
         b->client->setServer(ep.host.c_str(), ep.port);
         b->client->setSocketTimeout(ep.tls ? 3 : 1);
 
-        String cid = "esp32-mqttui-" + b->cfg.name + "-" + String((uint32_t)ESP.getEfuseMac(), HEX);
+        uint64_t mac = ESP.getEfuseMac();
+        char macHex[13];
+        snprintf(macHex, sizeof(macHex), "%04x%08lx", (unsigned)((mac >> 32) & 0xFFFF), (unsigned long)(uint32_t)mac);
+        String cid = "esp32-mqttui-" + b->cfg.name + "-" + String(macHex);
         Serial.printf("[MQTT] Trying %s -> %s:%u%s\n",
                       b->cfg.name.c_str(), ep.host.c_str(), ep.port, ep.tls ? " (TLS-PSK)" : "");
         bool tlsOk = true;
