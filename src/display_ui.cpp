@@ -226,7 +226,7 @@ void DisplayUI::handleButtons() {
       if (!b.longFired && (now - b.downMs > 30)) {
         if (statusOverlay_) {
           setBrightness(brightness_ + (isS1 ? -10 : 10));
-        } else if (isS1) {
+        } else if (isS1 ^ flip_) {
           prevStep();
         } else {
           nextStep();
