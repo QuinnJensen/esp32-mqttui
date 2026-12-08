@@ -9,7 +9,7 @@ static const int PIN_BTN_RIGHT = 35;
 static const int PIN_BAT_ADC   = 34;
 static const int SCR_W = 135;
 static const int SCR_H = 240;
-static const int ROWS_PER_PAGE = 12;
+static const int ROWS_PER_PAGE = 13;
 
 void DisplayUI::begin(AppConfig* cfg, MqttEngine* mqtt) {
   cfg_ = cfg;
@@ -318,12 +318,12 @@ void DisplayUI::renderStatusOverlay() {
     for (auto* b : mqtt_->brokers()) {
       spr_.setTextColor(b->connected ? TFT_GREEN : TFT_RED, TFT_BLACK);
       spr_.drawString(b->cfg.name + ": " + (b->connected ? "OK" : "DOWN"), 4, y, 2);
-      y += 16;
+      y += 15;
       spr_.setTextColor(0x8410, TFT_BLACK);
       String epStr = b->connected ? (b->activeHost + ":" + String(b->activePort) + (b->activeTls ? "*" : "")) :
                      (b->cfg.endpoints.empty() ? "-" : b->cfg.endpoints[b->endpointIdx].host);
       spr_.drawString(" " + epStr, 4, y, 2);
-      y += 16;
+      y += 15;
       if (y > 168) break;
     }
     uint32_t msgs = mqtt_->totalMsgs();
@@ -387,14 +387,15 @@ void DisplayUI::render() {
   // Page badge on right
   spr_.setTextDatum(MR_DATUM);
   spr_.setTextColor(TFT_CYAN, 0x10A2);
-  String pg = String(tileIdx_ + 1) + "/" + String(cfg_->tiles.size());
+  String pg = String(tileIdx_ + 1);
   if (totalPages > 1) pg += "." + String(subPage_ + 1);
+  pg += "/" + String(cfg_->tiles.size());
   if (autoCycleOverride_ || cfg_->autoCycleSec > 0) pg = "A" + pg;
   spr_.drawString(pg, SCR_W - 3, 10, 2);
 
-  // Body rows (12 rows * 16px = 192px)
+  // Body rows (13 rows * 15px = 195px)
   int startRow = subPage_ * ROWS_PER_PAGE;
-  int y = 30;
+  int y = 29;
   if (tile.rows.empty()) {
     spr_.setTextDatum(MC_DATUM);
     spr_.setTextColor(0x8410, TFT_BLACK);
@@ -410,14 +411,14 @@ void DisplayUI::render() {
 
       spr_.setTextDatum(MR_DATUM);
       if (r.blink && blinkPhase_) {
-        spr_.fillRect(66, y - 7, 67, 15, r.color);
+        spr_.fillRect(66, y - 7, 67, 14, r.color);
         spr_.setTextColor(TFT_BLACK, r.color);
         spr_.drawString(r.valStr, SCR_W - 3, y, 2);
       } else {
         spr_.setTextColor(r.color, TFT_BLACK);
         spr_.drawString(r.valStr, SCR_W - 2, y, 2);
       }
-      y += 16;
+      y += 15;
     }
   }
 
