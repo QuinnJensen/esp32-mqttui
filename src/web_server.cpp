@@ -3,6 +3,23 @@
 #include <ArduinoJson.h>
 #include <WiFi.h>
 #include <Update.h>
+#include <esp_system.h>
+
+static const char* resetReasonStr(esp_reset_reason_t r) {
+  switch (r) {
+    case ESP_RST_POWERON:   return "POWERON";
+    case ESP_RST_EXT:       return "EXT";
+    case ESP_RST_SW:        return "SW";
+    case ESP_RST_PANIC:     return "PANIC";
+    case ESP_RST_INT_WDT:   return "INT_WDT";
+    case ESP_RST_TASK_WDT:  return "TASK_WDT";
+    case ESP_RST_WDT:       return "WDT";
+    case ESP_RST_DEEPSLEEP: return "DEEPSLEEP";
+    case ESP_RST_BROWNOUT:  return "BROWNOUT";
+    case ESP_RST_SDIO:      return "SDIO";
+    default:                return "UNKNOWN";
+  }
+}
 
 void WebConfigServer::begin(AppConfig* cfg, MqttEngine* mqtt, DisplayUI* ui) {
   cfg_ = cfg;
@@ -93,6 +110,8 @@ void WebConfigServer::begin(AppConfig* cfg, MqttEngine* mqtt, DisplayUI* ui) {
     doc["ip"] = WiFi.localIP().toString();
     doc["rssi"] = WiFi.RSSI();
     doc["heapFree"] = ESP.getFreeHeap();
+    doc["uptimeSec"] = (uint32_t)(millis() / 1000UL);
+    doc["resetReason"] = resetReasonStr(esp_reset_reason());
     doc["totalMsgs"] = mqtt_->totalMsgs();
     doc["lastTopic"] = mqtt_->lastTopic();
 
