@@ -104,6 +104,7 @@
         "voltage:V",
         "Vmax:V",
         "SOC:%:SOC",
+        "iSOC:%.1f%%:SOC",
         "Ah_remain:Ah",
         "main_req:",
         "main_w:W:W",
