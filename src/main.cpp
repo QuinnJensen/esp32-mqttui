@@ -44,6 +44,8 @@ void setup() {
   });
 
   WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);
+  WiFi.setAutoReconnect(true);
   WiFi.setMinSecurity(WIFI_AUTH_WPA_PSK);
   {
     wifi_config_t conf;
@@ -67,6 +69,8 @@ void setup() {
     Serial.println("[WIFI] Portal timeout, continuing offline/retry");
   } else {
     Serial.printf("[WIFI] Connected! IP: %s\n", WiFi.localIP().toString().c_str());
+    WiFi.setSleep(false);
+    WiFi.setAutoReconnect(true);
     configTime(0, 0, "pool.ntp.org", "time.nist.gov");
     gDisplay.showSplash("WiFi Connected", WiFi.localIP().toString());
     delay(700);
@@ -77,6 +81,27 @@ void setup() {
 }
 
 void loop() {
+  static uint32_t wifiDownSinceMs = 0;
+  static uint32_t lastWifiRetryMs = 0;
+  uint32_t now = millis();
+  if (WiFi.status() != WL_CONNECTED) {
+    if (wifiDownSinceMs == 0) wifiDownSinceMs = now;
+    if (now - lastWifiRetryMs >= 10000) {
+      lastWifiRetryMs = now;
+      if (now - wifiDownSinceMs >= 60000) {
+        Serial.println("[WIFI] Still down >=60s, forcing full reconnect");
+        WiFi.disconnect(false, false);
+        WiFi.begin();
+        wifiDownSinceMs = now;
+      } else {
+        Serial.println("[WIFI] Disconnected, calling WiFi.reconnect()");
+        WiFi.reconnect();
+      }
+    }
+  } else {
+    wifiDownSinceMs = 0;
+  }
+
   gMqtt.loop();
   gWeb.loop();
   gDisplay.loop();
