@@ -78,10 +78,7 @@
         "i_scc6:A",
         "i_gen:A",
         "gen_trim:V",
-        "on_divs:",
-        "on_main:",
-        "day:",
-        "panic:"
+        "gen_mins:m"
       ]
     },
     {
