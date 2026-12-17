@@ -147,7 +147,12 @@ void WebConfigServer::begin(AppConfig* cfg, MqttEngine* mqtt, DisplayUI* ui) {
   });
 
   Update.onProgress([this](size_t progress, size_t total) {
-    ui_->showOtaProgress(progress, total);
+    size_t effectiveTotal = total;
+    int contentLen = server_.clientContentLength();
+    if (contentLen > 0 && (effectiveTotal == 0 || (size_t)contentLen < effectiveTotal)) {
+      effectiveTotal = (size_t)contentLen;
+    }
+    ui_->showOtaProgress(progress, effectiveTotal);
   });
   httpUpdater_.setup(&server_, "/update");
   server_.begin();

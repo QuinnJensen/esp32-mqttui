@@ -45,12 +45,18 @@ struct ThresholdStep {
   String trailing;
 };
 
+struct PropcamConfig {
+  String name;
+  String url;
+};
+
 struct AppConfig {
   int autoCycleSec = 0;
   int brightness = 100;
   std::vector<BrokerConfig> brokers;
   std::vector<TileConfig> tiles;
   std::map<String, std::vector<ThresholdStep>> thresholds;
+  std::vector<PropcamConfig> propcams;
 };
 
 uint16_t colorNameTo565(const String& name);

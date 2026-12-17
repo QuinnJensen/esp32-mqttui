@@ -174,6 +174,17 @@ bool loadConfigFromFS(AppConfig& cfg, String& errOut) {
     cfg.thresholds[String(kv.key().c_str())] = steps;
   }
 
+  cfg.propcams.clear();
+  for (JsonObject pc : doc["propcams"].as<JsonArray>()) {
+    PropcamConfig p;
+    p.name = pc["name"] | "";
+    p.url = pc["url"] | "";
+    if (p.url.length() > 0) {
+      if (p.name.length() == 0) p.name = "cam" + String(cfg.propcams.size() + 1);
+      cfg.propcams.push_back(p);
+    }
+  }
+
   return true;
 }
 

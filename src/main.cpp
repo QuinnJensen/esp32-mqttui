@@ -7,9 +7,11 @@
 #include "mqtt_engine.h"
 #include "display_ui.h"
 #include "web_server.h"
+#include "propcam.h"
 
 AppConfig gConfig;
 MqttEngine gMqtt;
+PropcamClient gCam;
 DisplayUI gDisplay;
 WebConfigServer gWeb;
 
@@ -18,7 +20,7 @@ void setup() {
   delay(200);
   Serial.println("\n=== ESP32 MQTTUI Boot ===");
 
-  gDisplay.begin(&gConfig, &gMqtt);
+  gDisplay.begin(&gConfig, &gMqtt, &gCam);
   gDisplay.showSplash("Mounting LittleFS...");
 
   if (!LittleFS.begin(true)) {
@@ -77,6 +79,7 @@ void setup() {
   }
 
   gMqtt.begin(&gConfig);
+  gCam.begin(&gConfig);
   gWeb.begin(&gConfig, &gMqtt, &gDisplay);
 }
 

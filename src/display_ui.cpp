@@ -1,8 +1,18 @@
 #include "display_ui.h"
 #include <WiFi.h>
+#include <LittleFS.h>
 #include <Preferences.h>
+#include <TJpg_Decoder.h>
 
 static Preferences gPrefs;
+static DisplayUI* sUiForJpg = nullptr;
+
+static bool jpgTftOutput(int16_t x, int16_t y, uint16_t w, uint16_t h, uint16_t* bitmap) {
+  if (sUiForJpg) {
+    sUiForJpg->pushJpgBlock(x, y, w, h, bitmap);
+  }
+  return true;
+}
 
 static const int PIN_BTN_LEFT  = 0;
 static const int PIN_BTN_RIGHT = 35;
@@ -11,9 +21,10 @@ static const int SCR_W = 135;
 static const int SCR_H = 240;
 static const int ROWS_PER_PAGE = 13;
 
-void DisplayUI::begin(AppConfig* cfg, MqttEngine* mqtt) {
+void DisplayUI::begin(AppConfig* cfg, MqttEngine* mqtt, PropcamClient* cam) {
   cfg_ = cfg;
   mqtt_ = mqtt;
+  cam_ = cam;
 
   pinMode(PIN_BTN_LEFT, INPUT_PULLUP);
   pinMode(PIN_BTN_RIGHT, INPUT);
@@ -23,7 +34,13 @@ void DisplayUI::begin(AppConfig* cfg, MqttEngine* mqtt) {
   flip_ = gPrefs.getBool("flip", false);
   autoCycleOverride_ = gPrefs.getBool("autoCycle", false);
   tft_.init();
-  tft_.setRotation(flip_ ? 2 : 0); // 135x240 portrait
+  curRotation_ = flip_ ? 2 : 0;
+  tft_.setRotation(curRotation_); // 135x240 portrait
+
+  sUiForJpg = this;
+  TJpgDec.setJpgScale(8);
+  TJpgDec.setSwapBytes(true);
+  TJpgDec.setCallback(jpgTftOutput);
   // Must attach LEDC *after* tft_.init() because TFT_eSPI::init() calls pinMode(TFT_BL, OUTPUT)
   ledcAttach(TFT_BL, 1000, 12);
   int savedBr = gPrefs.getInt("brightness", -1);
@@ -57,6 +74,7 @@ void DisplayUI::setBrightness(int pct, bool persist) {
 }
 
 void DisplayUI::showSplash(const String& line1, const String& line2) {
+  applyRotation(false);
   spr_.fillSprite(TFT_BLACK);
   spr_.setTextDatum(MC_DATUM);
   spr_.setTextColor(TFT_CYAN, TFT_BLACK);
@@ -83,6 +101,7 @@ void DisplayUI::showOtaProgress(size_t current, size_t total) {
   lastPct = pct;
   lastDrawMs = now;
 
+  applyRotation(false);
   spr_.fillSprite(TFT_BLACK);
   spr_.fillRect(0, 0, SCR_W, 20, 0x10A2);
   spr_.setTextDatum(MC_DATUM);
@@ -147,14 +166,32 @@ void DisplayUI::streamScreenshot(WebServer& server) {
   }
 }
 
+int DisplayUI::totalSlides() const {
+  return (cfg_ ? (int)cfg_->tiles.size() : 0) + (cam_ ? cam_->count() : 0);
+}
+
+bool DisplayUI::isCamSlide() const {
+  int tiles = cfg_ ? (int)cfg_->tiles.size() : 0;
+  return cam_ && tileIdx_ >= tiles && tileIdx_ < tiles + cam_->count();
+}
+
+void DisplayUI::applyRotation(bool landscape) {
+  uint8_t rot = landscape ? (flip_ ? 3 : 1) : (flip_ ? 2 : 0);
+  if (rot != curRotation_) {
+    curRotation_ = rot;
+    tft_.setRotation(curRotation_);
+  }
+}
+
 void DisplayUI::selectTile(int index) {
   if (index < 0) {
     statusOverlay_ = true;
     render();
     return;
   }
-  if (!cfg_ || cfg_->tiles.empty()) return;
-  if (index >= (int)cfg_->tiles.size()) index = (int)cfg_->tiles.size() - 1;
+  int total = totalSlides();
+  if (total <= 0) return;
+  if (index >= total) index = total - 1;
   tileIdx_ = index;
   subPage_ = 0;
   statusOverlay_ = false;
@@ -163,27 +200,40 @@ void DisplayUI::selectTile(int index) {
 }
 
 void DisplayUI::nextStep() {
-  if (!cfg_ || cfg_->tiles.empty()) return;
-  const auto& t = cfg_->tiles[tileIdx_];
-  int totalPages = max(1, (int)((t.rows.size() + ROWS_PER_PAGE - 1) / ROWS_PER_PAGE));
-  if (subPage_ + 1 < totalPages) {
-    subPage_++;
+  int total = totalSlides();
+  if (total <= 0) return;
+  int tileCount = cfg_ ? (int)cfg_->tiles.size() : 0;
+  if (tileIdx_ < tileCount) {
+    const auto& t = cfg_->tiles[tileIdx_];
+    int totalPages = max(1, (int)((t.rows.size() + ROWS_PER_PAGE - 1) / ROWS_PER_PAGE));
+    if (subPage_ + 1 < totalPages) {
+      subPage_++;
+    } else {
+      tileIdx_ = (tileIdx_ + 1) % total;
+      subPage_ = 0;
+    }
   } else {
-    tileIdx_ = (tileIdx_ + 1) % (int)cfg_->tiles.size();
+    tileIdx_ = (tileIdx_ + 1) % total;
     subPage_ = 0;
   }
   lastCycleMs_ = millis();
 }
 
 void DisplayUI::prevStep() {
-  if (!cfg_ || cfg_->tiles.empty()) return;
+  int total = totalSlides();
+  if (total <= 0) return;
   if (subPage_ > 0) {
     subPage_--;
   } else {
-    tileIdx_ = (tileIdx_ - 1 + (int)cfg_->tiles.size()) % (int)cfg_->tiles.size();
-    const auto& t = cfg_->tiles[tileIdx_];
-    int totalPages = max(1, (int)((t.rows.size() + ROWS_PER_PAGE - 1) / ROWS_PER_PAGE));
-    subPage_ = totalPages - 1;
+    tileIdx_ = (tileIdx_ - 1 + total) % total;
+    int tileCount = cfg_ ? (int)cfg_->tiles.size() : 0;
+    if (tileIdx_ < tileCount) {
+      const auto& t = cfg_->tiles[tileIdx_];
+      int totalPages = max(1, (int)((t.rows.size() + ROWS_PER_PAGE - 1) / ROWS_PER_PAGE));
+      subPage_ = totalPages - 1;
+    } else {
+      subPage_ = 0;
+    }
   }
   lastCycleMs_ = millis();
 }
@@ -225,7 +275,7 @@ void DisplayUI::handleButtons() {
     } else if (!pressed && b.down) {
       if (!b.longFired && (now - b.downMs > 30)) {
         if (statusOverlay_) {
-          setBrightness(brightness_ + (isS1 ? -10 : 10));
+          setBrightness(brightness_ + ((isS1 ^ flip_) ? -10 : 10));
         } else if (isS1 ^ flip_) {
           prevStep();
         } else {
@@ -250,16 +300,24 @@ void DisplayUI::loop() {
     gPrefs.putInt("brightness", brightness_);
   }
   int cycleSec = autoCycleOverride_ ? 5 : (cfg_ ? cfg_->autoCycleSec : 0);
-  if (cycleSec > 0 && !statusOverlay_ && cfg_ && !cfg_->tiles.empty()) {
+  if (cycleSec > 0 && !statusOverlay_ && totalSlides() > 0) {
     if (now - lastCycleMs_ >= (uint32_t)cycleSec * 1000) {
       nextStep();
+      render();
     }
+  }
+
+  if (cam_ && cam_->consumeUpdated() && !statusOverlay_ && isCamSlide()) {
+    lastRenderedCamIdx_ = -1;
+    render();
   }
 
   if (now - lastRenderMs_ >= 250) {
     lastRenderMs_ = now;
     blinkPhase_ = ((now / 500) % 2) == 0;
-    render();
+    if (statusOverlay_ || !isCamSlide()) {
+      render();
+    }
   }
 }
 
@@ -275,7 +333,8 @@ static String shortTopic(const String& top, int maxChars) {
 
 void DisplayUI::setFlip(bool flip, bool persist) {
   flip_ = flip;
-  tft_.setRotation(flip_ ? 2 : 0);
+  lastRenderedCamIdx_ = -1;
+  applyRotation(!statusOverlay_ && isCamSlide());
   if (persist) {
     gPrefs.putBool("flip", flip_);
   }
@@ -304,53 +363,104 @@ void DisplayUI::renderStatusOverlay() {
 
   spr_.setTextColor(TFT_WHITE, TFT_BLACK);
   String ipStr = (WiFi.status() == WL_CONNECTED) ? WiFi.localIP().toString() : "Disconnected";
-  spr_.drawString("Web UI:", 4, 30, 2);
+  spr_.drawString("Web UI:", 4, 28, 2);
   spr_.setTextColor(TFT_CYAN, TFT_BLACK);
-  spr_.drawString(ipStr, 4, 46, 2);
+  spr_.drawString(ipStr, 4, 42, 2);
 
   spr_.setTextColor(TFT_WHITE, TFT_BLACK);
-  spr_.drawString("WiFi: " + WiFi.SSID(), 4, 66, 2);
-  spr_.drawString("RSSI: " + String(WiFi.RSSI()) + " dBm", 4, 82, 2);
+  spr_.drawString("WiFi: " + WiFi.SSID(), 4, 57, 2);
+  spr_.drawString("RSSI: " + String(WiFi.RSSI()) + " dBm", 4, 71, 2);
 
-  int y = 104;
+  int y = 87;
   if (mqtt_) {
     mqtt_->lock();
     for (auto* b : mqtt_->brokers()) {
       spr_.setTextColor(b->connected ? TFT_GREEN : TFT_RED, TFT_BLACK);
       spr_.drawString(b->cfg.name + ": " + (b->connected ? "OK" : "DOWN"), 4, y, 2);
-      y += 15;
+      y += 14;
       spr_.setTextColor(0x8410, TFT_BLACK);
       String epStr = b->connected ? (b->activeHost + ":" + String(b->activePort) + (b->activeTls ? "*" : "")) :
                      (b->cfg.endpoints.empty() ? "-" : b->cfg.endpoints[b->endpointIdx].host);
       spr_.drawString(" " + epStr, 4, y, 2);
-      y += 15;
-      if (y > 168) break;
+      y += 14;
+      if (y > 132) break;
     }
     uint32_t msgs = mqtt_->totalMsgs();
     mqtt_->unlock();
     spr_.setTextColor(0xBDF7, TFT_BLACK);
-    spr_.drawString("Heap:" + String(ESP.getFreeHeap() / 1024) + "K Msgs:" + String(msgs), 4, 168, 2);
+    spr_.drawString("Heap:" + String(ESP.getFreeHeap() / 1024) + "K Msgs:" + String(msgs), 4, 144, 2);
   }
   float v = readSupplyVoltage();
   spr_.setTextColor(TFT_GREEN, TFT_BLACK);
-  spr_.drawString((v > 4.30f ? "Vusb: " : "Vbat: ") + String(v, 2) + " V", 4, 184, 2);
+  spr_.drawString((v > 4.30f ? "Vusb: " : "Vbat: ") + String(v, 2) + " V", 4, 158, 2);
+
+  // Flash capacity bar (sketch vs OTA partition size)
+  static uint32_t sketchBytes = ESP.getSketchSize();
+  static uint32_t slotBytes = ESP.getFreeSketchSpace();
+  int flashPct = (slotBytes > 0) ? (int)((sketchBytes * 100ULL) / slotBytes) : 0;
+  if (flashPct > 100) flashPct = 100;
+  uint16_t flashCol = (flashPct >= 90) ? TFT_RED : (flashPct >= 75) ? TFT_YELLOW : TFT_GREEN;
+  spr_.setTextColor(0xBDF7, TFT_BLACK);
+  spr_.drawString("Flash: " + String(flashPct) + "% " +
+                  String(sketchBytes / (1024.0f * 1024.0f), 1) + "/" +
+                  String(slotBytes / (1024.0f * 1024.0f), 1) + "M", 4, 173, 2);
+  spr_.drawRect(4, 183, 127, 9, 0x4208);
+  int flashFillW = (123 * flashPct) / 100;
+  if (flashFillW > 0) spr_.fillRect(6, 185, flashFillW, 5, flashCol);
 
   // Brightness bar + hint
   spr_.setTextColor(TFT_YELLOW, TFT_BLACK);
-  spr_.drawString("Backlight: " + String(brightness_) + "%", 4, 198, 2);
+  spr_.drawString("Backlight: " + String(brightness_) + "%", 4, 200, 2);
   spr_.drawRect(4, 210, 127, 9, 0x4208);
   int fillW = (123 * brightness_) / 100;
   if (fillW > 0) spr_.fillRect(6, 212, fillW, 5, TFT_CYAN);
   spr_.setTextColor(0x8410, TFT_BLACK);
-  spr_.drawString("1/2:Dim H1:Flip H2:Ex", 4, 227, 2);
+  spr_.drawString("1/2:Dim H1:Flip H2:Ex", 4, 229, 2);
   spr_.pushSprite(0, 0);
+}
+
+void DisplayUI::renderCamSlide(int camIdx) {
+  applyRotation(true);
+  if (lastRenderedCamIdx_ == camIdx && lastRenderedCamFlip_ == flip_) {
+    return;
+  }
+  lastRenderedCamIdx_ = camIdx;
+  lastRenderedCamFlip_ = flip_;
+
+  if (cam_ && cam_->hasImage(camIdx)) {
+    cam_->lock();
+    JRESULT res = TJpgDec.drawFsJpg(0, 0, cam_->fsPath(camIdx), LittleFS);
+    cam_->unlock();
+    if (res != JDR_OK) {
+      tft_.fillScreen(TFT_BLACK);
+      tft_.setTextDatum(MC_DATUM);
+      tft_.setTextColor(TFT_RED, TFT_BLACK);
+      tft_.drawString(String("JPG err ") + String((int)res), 120, 67, 2);
+    }
+  } else {
+    tft_.fillScreen(TFT_BLACK);
+    tft_.setTextDatum(MC_DATUM);
+    tft_.setTextColor(TFT_YELLOW, TFT_BLACK);
+    tft_.drawString(String("Fetching ") + (cam_ ? cam_->name(camIdx) : "cam") + "...", 120, 67, 2);
+  }
 }
 
 void DisplayUI::render() {
   if (statusOverlay_) {
+    lastRenderedCamIdx_ = -1;
+    applyRotation(false);
     renderStatusOverlay();
     return;
   }
+
+  if (isCamSlide()) {
+    int camIdx = tileIdx_ - (cfg_ ? (int)cfg_->tiles.size() : 0);
+    renderCamSlide(camIdx);
+    return;
+  }
+
+  lastRenderedCamIdx_ = -1;
+  applyRotation(false);
 
   spr_.fillSprite(TFT_BLACK);
   spr_.fillRect(0, 0, SCR_W, 20, 0x10A2);
@@ -389,7 +499,7 @@ void DisplayUI::render() {
   spr_.setTextColor(TFT_CYAN, 0x10A2);
   String pg = String(tileIdx_ + 1);
   if (totalPages > 1) pg += "." + String(subPage_ + 1);
-  pg += "/" + String(cfg_->tiles.size());
+  pg += "/" + String(totalSlides());
   if (autoCycleOverride_ || cfg_->autoCycleSec > 0) pg = "A" + pg;
   spr_.drawString(pg, SCR_W - 3, 10, 2);
 
@@ -411,8 +521,9 @@ void DisplayUI::render() {
 
       spr_.setTextDatum(MR_DATUM);
       if (r.blink && blinkPhase_) {
-        spr_.fillRect(66, y - 7, 67, 14, r.color);
-        spr_.setTextColor(TFT_BLACK, r.color);
+        uint16_t bg = (r.color == TFT_WHITE) ? TFT_DARKGREY : r.color;
+        spr_.fillRect(66, y - 7, 67, 14, bg);
+        spr_.setTextColor(TFT_BLACK, bg);
         spr_.drawString(r.valStr, SCR_W - 3, y, 2);
       } else {
         spr_.setTextColor(r.color, TFT_BLACK);

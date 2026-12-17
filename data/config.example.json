@@ -1,6 +1,11 @@
 {
   "autoCycleSec": 0,
   "brightness": 100,
+  "propcams": [
+    { "name": "tower",  "url": "http://example.com/propcam/tower.jpg" },
+    { "name": "meadow", "url": "http://example.com/propcam/meadow.jpg" },
+    { "name": "yard",   "url": "http://example.com/propcam/yard.jpg" }
+  ],
   "brokers": [
     {
       "name": "main",
